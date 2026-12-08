@@ -245,7 +245,7 @@ struct FolderPicker: View {
 struct ExportDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.plainText, .rtf, .rtfd, .pdf]
 
-    let wrapper: FileWrapper
+    nonisolated(unsafe) let wrapper: FileWrapper
 
     init(wrapper: FileWrapper) {
         self.wrapper = wrapper

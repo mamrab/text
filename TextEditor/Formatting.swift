@@ -86,7 +86,7 @@ extension UIFont {
 final class FormattingBar: UIToolbar {
     init(controller: RichTextController) {
         super.init(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
-        weak var target = controller
+        weak let target = controller
 
         func action(_ title: String, _ symbol: String, _ handler: @escaping @MainActor (RichTextController) -> Void) -> UIAction {
             UIAction(title: title, image: UIImage(systemName: symbol)) { _ in
