@@ -123,6 +123,14 @@ struct NoteEditorView: View {
             moreMenu
         }
 
+        if editor.isEditing {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(role: .confirm) {
+                    editor.dismissKeyboard()
+                }
+            }
+        }
+
         ToolbarItemGroup(placement: .bottomBar) {
             Button("Отменить", systemImage: "arrow.uturn.backward") {
                 editor.undo()

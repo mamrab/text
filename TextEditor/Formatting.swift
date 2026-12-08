@@ -131,8 +131,6 @@ final class FormattingBar: UIToolbar {
             button("Список", "list.bullet") { $0.toggleList() },
             button("Чеклист", "checklist") { $0.toggleChecklist() },
             UIBarButtonItem(title: "Изображение", image: UIImage(systemName: "photo"), primaryAction: nil, menu: UIMenu(children: mediaActions)),
-            .flexibleSpace(),
-            button("Скрыть клавиатуру", "keyboard.chevron.compact.down") { $0.dismissKeyboard() },
         ]
         sizeToFit()
     }
