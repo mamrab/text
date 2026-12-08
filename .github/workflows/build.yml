@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-26
@@ -20,16 +23,18 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
+          command -v xcbeautify >/dev/null || brew install xcbeautify
           xcodebuild \
             -project TextEditor.xcodeproj \
             -target TextEditor \
             -sdk iphoneos \
             -configuration Release \
             SYMROOT="$PWD/build" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build | xcbeautify --renderer github-actions
 
       - name: Package IPA
         run: |
@@ -42,3 +47,16 @@ jobs:
         with:
           name: TextEditor-ipa
           path: TextEditor.ipa
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Сборка ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: TextEditor.ipa
+          body: |
+            Неподписанный IPA из коммита ${{ github.sha }}.
+            Установка: Sideloadly или AltStore (подпись своим Apple ID), либо TrollStore.

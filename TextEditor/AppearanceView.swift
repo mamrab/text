@@ -21,11 +21,12 @@ struct AppearanceView: View {
                     Stepper(value: $fontSize, in: 10...36) {
                         LabeledContent("Размер", value: "\(Int(fontSize)) пт")
                     }
-                } footer: {
                     Text("Съешь же ещё этих мягких французских булок, да выпей чаю.")
                         .font(Font(font.uiFont(size: fontSize) as CTFont))
-                        .foregroundStyle(.primary)
-                        .padding(.top, 8)
+                } header: {
+                    Text("Текст")
+                } footer: {
+                    Text("Применяется к новому тексту. Заголовки строятся от этого размера.")
                 }
 
                 Section {

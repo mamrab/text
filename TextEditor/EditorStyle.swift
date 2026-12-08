@@ -1,4 +1,3 @@
-import SwiftUI
 import UIKit
 
 enum SettingsKey {
@@ -45,18 +44,28 @@ struct EditorStyle: Equatable {
     var smartPunctuation: Bool
     var autocapitalization: Bool
 
-    @MainActor
-    func apply(to textView: UITextView) {
-        let uiFont = font.uiFont(size: fontSize)
-        if textView.font != uiFont {
-            textView.font = uiFont
-        }
+    var baseFont: UIFont {
+        font.uiFont(size: fontSize)
+    }
 
-        var inputChanged = false
+    static var current: EditorStyle {
+        let defaults = UserDefaults.standard
+        return EditorStyle(
+            font: FontChoice(rawValue: defaults.string(forKey: SettingsKey.font) ?? "") ?? .system,
+            fontSize: defaults.object(forKey: SettingsKey.fontSize) as? Double ?? 17,
+            autocorrection: defaults.object(forKey: SettingsKey.autocorrection) as? Bool ?? true,
+            smartPunctuation: defaults.object(forKey: SettingsKey.smartPunctuation) as? Bool ?? true,
+            autocapitalization: defaults.object(forKey: SettingsKey.autocapitalization) as? Bool ?? true
+        )
+    }
+
+    @MainActor
+    func applyInputTraits(to textView: UITextView) {
+        var changed = false
         func update<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<UITextView, Value>, _ value: Value) {
             guard textView[keyPath: keyPath] != value else { return }
             textView[keyPath: keyPath] = value
-            inputChanged = true
+            changed = true
         }
 
         update(\.autocorrectionType, autocorrection ? .default : .no)
@@ -67,7 +76,7 @@ struct EditorStyle: Equatable {
         update(\.smartInsertDeleteType, smartPunctuation ? .default : .no)
         update(\.autocapitalizationType, autocapitalization ? .sentences : UITextAutocapitalizationType.none)
 
-        if inputChanged, textView.isFirstResponder {
+        if changed, textView.isFirstResponder {
             textView.reloadInputViews()
         }
     }

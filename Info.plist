@@ -6,19 +6,21 @@
 	<string>Текст</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ru</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Камера нужна, чтобы вставлять снимки в заметки.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Чтобы сохранять изображения из заметок в «Фото».</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
-	<key>UISupportsDocumentBrowser</key>
-	<true/>
+	<false/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>Text</string>
 			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
+			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Default</string>
+			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.plain-text</string>
@@ -28,7 +30,7 @@
 				<string>public.yaml</string>
 				<string>public.html</string>
 				<string>public.comma-separated-values-text</string>
-				<string>public.tab-separated-values-text</string>
+				<string>public.rtf</string>
 			</array>
 		</dict>
 	</array>
