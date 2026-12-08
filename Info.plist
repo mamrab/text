@@ -9,7 +9,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Камера нужна, чтобы вставлять снимки в заметки.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Чтобы сохранять изображения из заметок в «Фото».</string>
+	<string>Разрешите доступ, чтобы сохранять изображения из заметок в «Фото».</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>CFBundleDocumentTypes</key>

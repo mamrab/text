@@ -11,7 +11,7 @@ enum BlockStyle: CaseIterable {
         switch self {
         case .title: "Заголовок"
         case .heading: "Подзаголовок"
-        case .subheading: "Заголовок раздела"
+        case .subheading: "Малый заголовок"
         case .body: "Основной текст"
         case .monospaced: "Моноширинный"
         }
