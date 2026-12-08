@@ -167,6 +167,9 @@ struct NoteEditorView: View {
                 Button("Найти и заменить", systemImage: "text.magnifyingglass") {
                     editor.showFind(replace: true)
                 }
+                Button("Чеклист", systemImage: "checklist") {
+                    editor.toggleChecklist()
+                }
                 Button("Вставить дату и время", systemImage: "calendar") {
                     editor.insertDate()
                 }

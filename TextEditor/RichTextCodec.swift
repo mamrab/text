@@ -3,11 +3,70 @@ import UniformTypeIdentifiers
 
 extension NSAttributedString.Key {
     static let imageID = NSAttributedString.Key("TextEditor.imageID")
+    static let checkbox = NSAttributedString.Key("TextEditor.checkbox")
+}
+
+final class CheckboxAttachment: NSTextAttachment {
+    let isChecked: Bool
+
+    override class var supportsSecureCoding: Bool { true }
+
+    init(isChecked: Bool) {
+        self.isChecked = isChecked
+        super.init(data: nil, ofType: nil)
+        image = Self.symbol(checked: isChecked)
+    }
+
+    required init?(coder: NSCoder) {
+        isChecked = coder.decodeBool(forKey: "isChecked")
+        super.init(coder: coder)
+        image = Self.symbol(checked: isChecked)
+    }
+
+    override func encode(with coder: NSCoder) {
+        super.encode(with: coder)
+        coder.encode(isChecked, forKey: "isChecked")
+    }
+
+    private static func symbol(checked: Bool) -> UIImage? {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 64, weight: .regular)
+        let name = checked ? "checkmark.circle.fill" : "circle"
+        let color = checked ? (UIColor(named: "AccentColor") ?? .systemOrange) : UIColor.tertiaryLabel
+        return UIImage(systemName: name, withConfiguration: configuration)?
+            .withTintColor(color, renderingMode: .alwaysOriginal)
+    }
+
+    private func bounds(for font: UIFont?) -> CGRect {
+        let font = font ?? .preferredFont(forTextStyle: .body)
+        let side = (font.pointSize * 1.2).rounded()
+        return CGRect(x: 0, y: ((font.capHeight - side) / 2).rounded(), width: side, height: side)
+    }
+
+    override func attachmentBounds(
+        for attributes: [NSAttributedString.Key: Any],
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?,
+        proposedLineFragment: CGRect,
+        position: CGPoint
+    ) -> CGRect {
+        bounds(for: attributes[.font] as? UIFont)
+    }
+
+    override func attachmentBounds(
+        for textContainer: NSTextContainer?,
+        proposedLineFragment lineFrag: CGRect,
+        glyphPosition position: CGPoint,
+        characterIndex charIndex: Int
+    ) -> CGRect {
+        bounds(for: nil)
+    }
 }
 
 final class ImageAttachment: NSTextAttachment {
     let imageID: UUID
     let imageData: Data
+
+    override class var supportsSecureCoding: Bool { true }
 
     init(imageID: UUID, data: Data) {
         self.imageID = imageID
@@ -63,6 +122,7 @@ enum RichTextCodec {
         let copy = NSMutableAttributedString(attributedString: text)
         let full = NSRange(location: 0, length: copy.length)
         var images: [UUID: Data] = [:]
+        var checkboxes: [(NSRange, Bool)] = []
 
         copy.enumerateAttribute(.attachment, in: full) { value, range, _ in
             guard value != nil else { return }
@@ -70,6 +130,16 @@ enum RichTextCodec {
             if let attachment = value as? ImageAttachment {
                 images[attachment.imageID] = attachment.imageData
                 copy.addAttribute(.imageID, value: attachment.imageID.uuidString, range: range)
+            } else if let checkbox = value as? CheckboxAttachment {
+                checkboxes.append((range, checkbox.isChecked))
+            }
+        }
+        // Checkboxes are stored as ☐/☑ characters, which also keeps them readable in search and previews.
+        for (range, isChecked) in checkboxes {
+            for offset in 0..<range.length {
+                let single = NSRange(location: range.location + offset, length: 1)
+                copy.replaceCharacters(in: single, with: isChecked ? "☑" : "☐")
+                copy.addAttribute(.checkbox, value: isChecked ? "1" : "0", range: single)
             }
         }
         copy.enumerateAttribute(.foregroundColor, in: full) { value, range, _ in
@@ -94,6 +164,20 @@ enum RichTextCodec {
         }
 
         let full = NSRange(location: 0, length: result.length)
+        var checkboxes: [(NSRange, Bool)] = []
+        result.enumerateAttribute(.checkbox, in: full) { value, range, _ in
+            if let value = value as? String {
+                checkboxes.append((range, value == "1"))
+            }
+        }
+        for (range, isChecked) in checkboxes {
+            result.removeAttribute(.checkbox, range: range)
+            for offset in 0..<range.length {
+                let single = NSRange(location: range.location + offset, length: 1)
+                result.replaceCharacters(in: single, with: "\u{FFFC}")
+                result.addAttribute(.attachment, value: CheckboxAttachment(isChecked: isChecked), range: single)
+            }
+        }
         result.enumerateAttribute(.imageID, in: full) { value, range, _ in
             guard let string = value as? String else { return }
             result.removeAttribute(.imageID, range: range)
@@ -113,12 +197,33 @@ enum RichTextCodec {
         return result
     }
 
+    /// A copy with checkboxes written as ☐/☑ characters, for export.
+    static func textualCheckboxes(_ text: NSAttributedString) -> NSMutableAttributedString {
+        let copy = NSMutableAttributedString(attributedString: text)
+        var checkboxes: [(NSRange, Bool)] = []
+        copy.enumerateAttribute(.attachment, in: NSRange(location: 0, length: copy.length)) { value, range, _ in
+            if let checkbox = value as? CheckboxAttachment {
+                checkboxes.append((range, checkbox.isChecked))
+            }
+        }
+        for (range, isChecked) in checkboxes {
+            copy.removeAttribute(.attachment, range: range)
+            for offset in 0..<range.length {
+                copy.replaceCharacters(in: NSRange(location: range.location + offset, length: 1), with: isChecked ? "☑" : "☐")
+            }
+        }
+        return copy
+    }
+
     /// Replaces attachments that came from paste or import with `ImageAttachment`, so they can be stored.
     @discardableResult
     static func normalizeAttachments(in text: NSMutableAttributedString) -> Bool {
         var replacements: [(NSRange, ImageAttachment)] = []
         text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            guard let attachment = value as? NSTextAttachment, !(attachment is ImageAttachment) else { return }
+            guard let attachment = value as? NSTextAttachment,
+                  !(attachment is ImageAttachment),
+                  !(attachment is CheckboxAttachment)
+            else { return }
             let raw = attachment.contents
                 ?? attachment.fileWrapper?.regularFileContents
                 ?? attachment.image?.pngData()

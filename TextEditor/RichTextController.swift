@@ -167,19 +167,9 @@ final class RichTextController: ObservableObject {
         let string = storage.string as NSString
         let selection = textView.selectedRange
         let range = string.paragraphRange(for: selection)
-
-        var starts: [Int] = []
-        var location = range.location
-        repeat {
-            starts.append(location)
-            location = NSMaxRange(string.paragraphRange(for: NSRange(location: location, length: 0)))
-        } while location < NSMaxRange(range)
-
+        let starts = paragraphStarts(in: range, of: string)
         let bullet = Self.bullet
-        let hasBullet: (Int) -> Bool = { start in
-            start + 2 <= string.length && string.substring(with: NSRange(location: start, length: 2)) == bullet
-        }
-        let removing = starts.allSatisfy(hasBullet)
+        let removing = starts.allSatisfy { hasBullet($0) }
 
         let replacement = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
         var delta = 0
@@ -189,29 +179,122 @@ final class RichTextController: ObservableObject {
                 replacement.deleteCharacters(in: NSRange(location: offset, length: 2))
                 delta -= 2
             } else if !hasBullet(start) {
+                var removed = 0
+                if checkbox(at: start) != nil {
+                    removed = min(2, replacement.length - offset)
+                    replacement.deleteCharacters(in: NSRange(location: offset, length: removed))
+                }
                 let attributes = offset < replacement.length
                     ? replacement.attributes(at: offset, effectiveRange: nil)
                     : textView.typingAttributes
-                replacement.insert(NSAttributedString(string: bullet, attributes: attributes), at: offset)
-                delta += 2
+                replacement.insert(NSAttributedString(string: bullet, attributes: plainAttributes(attributes)), at: offset)
+                delta += 2 - removed
             }
         }
-
-        let newSelection: NSRange
-        if selection.length == 0 && starts.count == 1 {
-            newSelection = NSRange(location: max(range.location, selection.location + delta), length: 0)
-        } else {
-            let length = replacement.string.hasSuffix("\n") ? replacement.length - 1 : replacement.length
-            newSelection = NSRange(location: range.location, length: max(0, length))
-        }
-        replace(range, with: replacement, select: newSelection)
+        replace(range, with: replacement, select: selectionAfterListChange(selection, range: range, paragraphs: starts.count, delta: delta, replacement: replacement))
     }
 
-    /// Continues a bulleted list on Return, or ends it on an empty item.
+    func toggleChecklist() {
+        guard let textView else { return }
+        let storage = textView.textStorage
+        let string = storage.string as NSString
+        let selection = textView.selectedRange
+        let range = string.paragraphRange(for: selection)
+        let starts = paragraphStarts(in: range, of: string)
+        let removing = starts.allSatisfy { checkbox(at: $0) != nil }
+
+        let replacement = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+        var delta = 0
+        for start in starts.reversed() {
+            let offset = start - range.location
+            if removing {
+                let paragraph = string.paragraphRange(for: NSRange(location: start, length: 0))
+                let markerLength = min(2, paragraph.length)
+                if checkbox(at: start)?.isChecked == true {
+                    let content = NSRange(location: offset + markerLength, length: paragraph.length - markerLength)
+                    replacement.removeAttribute(.strikethroughStyle, range: content)
+                    replacement.addAttribute(.foregroundColor, value: UIColor.label, range: content)
+                }
+                replacement.deleteCharacters(in: NSRange(location: offset, length: markerLength))
+                delta -= markerLength
+            } else if checkbox(at: start) == nil {
+                var removed = 0
+                if hasBullet(start) {
+                    removed = 2
+                    replacement.deleteCharacters(in: NSRange(location: offset, length: 2))
+                }
+                let attributes = offset < replacement.length
+                    ? replacement.attributes(at: offset, effectiveRange: nil)
+                    : textView.typingAttributes
+                let marker = checkboxMarker(checked: false, attributes: attributes)
+                replacement.insert(marker, at: offset)
+                delta += marker.length - removed
+            }
+        }
+        replace(range, with: replacement, select: selectionAfterListChange(selection, range: range, paragraphs: starts.count, delta: delta, replacement: replacement))
+    }
+
+    func toggleCheckbox(at index: Int) {
+        guard let textView, let box = checkbox(at: index) else { return }
+        let storage = textView.textStorage
+        let paragraph = (storage.string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+        let replacement = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: paragraph))
+        let offset = index - paragraph.location
+        let isChecked = !box.isChecked
+
+        replacement.addAttribute(.attachment, value: CheckboxAttachment(isChecked: isChecked), range: NSRange(location: offset, length: 1))
+
+        var contentLength = replacement.length - offset - 1
+        if replacement.string.hasSuffix("\n") { contentLength -= 1 }
+        let content = NSRange(location: offset + 1, length: max(0, contentLength))
+        if isChecked {
+            replacement.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: content)
+            replacement.addAttribute(.foregroundColor, value: UIColor.secondaryLabel, range: content)
+        } else {
+            replacement.removeAttribute(.strikethroughStyle, range: content)
+            replacement.addAttribute(.foregroundColor, value: UIColor.label, range: content)
+        }
+        replace(paragraph, with: replacement, select: textView.selectedRange, scroll: false)
+    }
+
+    /// Index of the checkbox under a point in text view coordinates.
+    func checkboxIndex(at point: CGPoint) -> Int? {
+        guard let textView, let position = textView.closestPosition(to: point) else { return nil }
+        let offset = textView.offset(from: textView.beginningOfDocument, to: position)
+        for index in [offset, offset - 1] where index >= 0 && index < textView.textStorage.length {
+            guard checkbox(at: index) != nil,
+                  let start = textView.position(from: textView.beginningOfDocument, offset: index),
+                  let end = textView.position(from: start, offset: 1),
+                  let range = textView.textRange(from: start, to: end)
+            else { continue }
+            if textView.firstRect(for: range).insetBy(dx: -12, dy: -8).contains(point) {
+                return index
+            }
+        }
+        return nil
+    }
+
+    /// Continues a list or checklist on Return, or ends it on an empty item.
     func handleReturn(at range: NSRange) -> Bool {
         guard let textView, range.length == 0 else { return true }
         let string = textView.textStorage.string as NSString
         let paragraph = string.paragraphRange(for: NSRange(location: range.location, length: 0))
+
+        if checkbox(at: paragraph.location) != nil, range.location > paragraph.location {
+            let content = string.substring(with: paragraph).trimmingCharacters(in: .newlines)
+            if content == "\u{FFFC} " || content == "\u{FFFC}" {
+                let marker = NSRange(location: paragraph.location, length: (content as NSString).length)
+                replace(marker, with: NSAttributedString(), select: NSRange(location: paragraph.location, length: 0))
+            } else {
+                let attributes = plainAttributes(textView.typingAttributes)
+                let insertion = NSMutableAttributedString(string: "\n", attributes: attributes)
+                insertion.append(checkboxMarker(checked: false, attributes: attributes))
+                replace(range, with: insertion, select: NSRange(location: range.location + insertion.length, length: 0))
+                textView.typingAttributes = attributes
+            }
+            return false
+        }
+
         guard paragraph.length >= 2,
               string.substring(with: NSRange(location: paragraph.location, length: 2)) == Self.bullet,
               range.location >= paragraph.location + 2
@@ -256,7 +339,7 @@ final class RichTextController: ObservableObject {
 
         switch format {
         case .plainText:
-            let plain = source.string.replacingOccurrences(of: "\u{FFFC}", with: "")
+            let plain = RichTextCodec.textualCheckboxes(source).string.replacingOccurrences(of: "\u{FFFC}", with: "")
             return ExportDocument(wrapper: FileWrapper(regularFileWithContents: Data(plain.utf8)))
         case .rtf:
             let text = Self.printable(source, attachments: .remove)
@@ -294,6 +377,60 @@ final class RichTextController: ObservableObject {
     }
 
     // MARK: Private
+
+    private func checkbox(at index: Int) -> CheckboxAttachment? {
+        guard let storage = textView?.textStorage, index >= 0, index < storage.length else { return nil }
+        return storage.attribute(.attachment, at: index, effectiveRange: nil) as? CheckboxAttachment
+    }
+
+    private func hasBullet(_ start: Int) -> Bool {
+        guard let string = textView?.textStorage.string as NSString? else { return false }
+        return start + 2 <= string.length && string.substring(with: NSRange(location: start, length: 2)) == Self.bullet
+    }
+
+    private func paragraphStarts(in range: NSRange, of string: NSString) -> [Int] {
+        var starts: [Int] = []
+        var location = range.location
+        repeat {
+            starts.append(location)
+            location = NSMaxRange(string.paragraphRange(for: NSRange(location: location, length: 0)))
+        } while location < NSMaxRange(range)
+        return starts
+    }
+
+    private func selectionAfterListChange(
+        _ selection: NSRange,
+        range: NSRange,
+        paragraphs: Int,
+        delta: Int,
+        replacement: NSAttributedString
+    ) -> NSRange {
+        if selection.length == 0 && paragraphs == 1 {
+            return NSRange(location: max(range.location, selection.location + delta), length: 0)
+        }
+        let length = replacement.string.hasSuffix("\n") ? replacement.length - 1 : replacement.length
+        return NSRange(location: range.location, length: max(0, length))
+    }
+
+    /// Typing attributes without per-item decoration such as strikethrough or attachments.
+    private func plainAttributes(_ attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+        var result = attributes
+        for key in [NSAttributedString.Key.attachment, .strikethroughStyle, .backgroundColor] {
+            result.removeValue(forKey: key)
+        }
+        result[.foregroundColor] = UIColor.label
+        return result
+    }
+
+    private func checkboxMarker(checked: Bool, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let attributes = plainAttributes(attributes)
+        let marker = NSMutableAttributedString(
+            attributedString: NSAttributedString(attachment: CheckboxAttachment(isChecked: checked))
+        )
+        marker.addAttributes(attributes, range: NSRange(location: 0, length: marker.length))
+        marker.append(NSAttributedString(string: " ", attributes: attributes))
+        return marker
+    }
 
     private func perform(_ action: (UITextView) -> Void) {
         guard let textView else { return }
@@ -344,7 +481,7 @@ final class RichTextController: ObservableObject {
     }
 
     /// Replaces attributed text directly in storage and registers the reverse change for undo.
-    private func replace(_ range: NSRange, with replacement: NSAttributedString, select selection: NSRange) {
+    private func replace(_ range: NSRange, with replacement: NSAttributedString, select selection: NSRange, scroll: Bool = true) {
         guard let textView else { return }
         let storage = textView.textStorage
         let previous = storage.attributedSubstring(from: range)
@@ -357,7 +494,9 @@ final class RichTextController: ObservableObject {
             controller.replace(newRange, with: previous, select: previousSelection)
         }
         textView.selectedRange = selection
-        textView.scrollRangeToVisible(selection)
+        if scroll {
+            textView.scrollRangeToVisible(selection)
+        }
         textDidChange()
     }
 
@@ -379,7 +518,7 @@ final class RichTextController: ObservableObject {
 
     /// A copy for export: dark-mode colors become black, images are kept, written as files or dropped.
     private static func printable(_ source: NSAttributedString, attachments mode: AttachmentMode) -> NSAttributedString {
-        let copy = NSMutableAttributedString(attributedString: source)
+        let copy = RichTextCodec.textualCheckboxes(source)
         let full = NSRange(location: 0, length: copy.length)
 
         copy.enumerateAttribute(.foregroundColor, in: full) { value, range, _ in

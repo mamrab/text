@@ -105,6 +105,7 @@ final class FormattingBar: UIToolbar {
                 action(style.title, style.symbol) { $0.applyBlockStyle(style) }
             }),
             UIMenu(options: .displayInline, children: [
+                action("Подчёркнутый", "underline") { $0.toggleUnderline() },
                 action("Зачёркнутый", "strikethrough") { $0.toggleStrikethrough() },
                 action("Маркер", "highlighter") { $0.toggleHighlight() },
             ]),
@@ -127,8 +128,8 @@ final class FormattingBar: UIToolbar {
             UIBarButtonItem(title: "Стиль", image: UIImage(systemName: "textformat"), primaryAction: nil, menu: styleMenu),
             button("Жирный", "bold") { $0.toggleBold() },
             button("Курсив", "italic") { $0.toggleItalic() },
-            button("Подчёркнутый", "underline") { $0.toggleUnderline() },
             button("Список", "list.bullet") { $0.toggleList() },
+            button("Чеклист", "checklist") { $0.toggleChecklist() },
             UIBarButtonItem(title: "Изображение", image: UIImage(systemName: "photo"), primaryAction: nil, menu: UIMenu(children: mediaActions)),
             .flexibleSpace(),
             button("Скрыть клавиатуру", "keyboard.chevron.compact.down") { $0.dismissKeyboard() },
