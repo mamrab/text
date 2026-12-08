@@ -29,6 +29,7 @@ struct NoteListView: View {
 
     @State private var searchText = ""
     @State private var showsImporter = false
+    @State private var showsTemplates = false
     @State private var importError: String?
 
     private var currentFolder: Folder? {
@@ -41,6 +42,7 @@ struct NoteListView: View {
             case .all: true
             case .pinned: note.isPinned
             case .folder(let folder): note.folder == folder
+            case .tag(let tag): note.tags.contains(tag)
             }
         }
         let query = searchText.trimmingCharacters(in: .whitespaces)
@@ -101,6 +103,9 @@ struct NoteListView: View {
                         }
                     }
                     Section {
+                        Button("Новая из шаблона", systemImage: "doc.on.doc") {
+                            showsTemplates = true
+                        }
                         Button("Импорт файлов", systemImage: "square.and.arrow.down") {
                             showsImporter = true
                         }
@@ -126,6 +131,13 @@ struct NoteListView: View {
                 Button("Новая заметка", systemImage: "square.and.pencil") {
                     createNote()
                 }
+            }
+        }
+        .sheet(isPresented: $showsTemplates) {
+            TemplatesView { template in
+                let note = NoteStore.createNote(from: template, in: context)
+                place(note)
+                selection = note
             }
         }
         .fileImporter(isPresented: $showsImporter, allowedContentTypes: NoteImporter.contentTypes, allowsMultipleSelection: true) { result in
@@ -188,16 +200,24 @@ struct NoteListView: View {
     private func createNote() {
         let note = Note()
         context.insert(note)
+        place(note)
+        selection = note
+    }
+
+    /// Puts a new note into the folder, tag or pinned list that is open.
+    private func place(_ note: Note) {
         note.folder = currentFolder
         note.isPinned = filter == .pinned
-        selection = note
+        if case .tag(let tag) = filter {
+            note.tags = [tag]
+        }
     }
 
     private func delete(_ note: Note) {
         if selection == note {
             selection = nil
         }
-        context.delete(note)
+        NoteStore.delete(note, in: context)
     }
 }
 
@@ -226,15 +246,23 @@ struct NoteRow: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
 
-            if !note.images.isEmpty || note.folder != nil {
+            if !note.images.isEmpty || note.folder != nil || !note.tags.isEmpty || note.upcomingReminder != nil {
                 HStack(spacing: 10) {
+                    if let reminder = note.upcomingReminder {
+                        Label(reminder.fireDate.formatted(date: .abbreviated, time: .shortened), systemImage: "bell")
+                    }
                     if let folder = note.folder {
                         Label(folder.name, systemImage: "folder")
                     }
                     if !note.images.isEmpty {
                         Label("\(note.images.count)", systemImage: "photo")
                     }
+                    ForEach(Array(note.tags.prefix(3))) { tag in
+                        Text("#" + tag.name)
+                            .foregroundStyle(tag.color)
+                    }
                 }
+                .lineLimit(1)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .labelStyle(.titleAndIcon)

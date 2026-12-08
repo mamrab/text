@@ -29,6 +29,12 @@ struct NoteEditorView: View {
     @State private var exportType: UTType = .plainText
     @State private var showsExporter = false
     @State private var errorMessage: String?
+    @State private var session: EditSession?
+    @State private var showsTags = false
+    @State private var showsReminder = false
+    @State private var showsVersions = false
+    @State private var showsTemplateName = false
+    @State private var templateName = ""
 
     private var style: EditorStyle {
         EditorStyle(
@@ -47,11 +53,19 @@ struct NoteEditorView: View {
             style: style,
             onSave: { text in NoteStore.write(text, to: note, in: context) },
             onClose: {
-                if !note.isDeleted, note.isBlank {
+                guard !note.isDeleted else { return }
+                if note.isBlank {
                     context.delete(note)
+                } else if let session {
+                    NoteHistory.endSession(session, note: note, in: context)
                 }
             }
         )
+        .onAppear {
+            if session == nil {
+                session = NoteHistory.beginSession(for: note, in: context)
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItems, maxSelectionCount: 10, matching: .images)
@@ -75,7 +89,39 @@ struct NoteEditorView: View {
             editor.mediaRequest = nil
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { editor.flush() }
+            guard phase == .background else {
+                if phase != .active { editor.flush() }
+                return
+            }
+            editor.flush()
+            if let session, !note.isDeleted, !note.isBlank {
+                NoteHistory.endSession(session, note: note, in: context)
+                self.session = NoteHistory.beginSession(for: note, in: context)
+            }
+        }
+        .sheet(isPresented: $showsTags) {
+            TagPickerView(note: note)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showsReminder) {
+            ReminderView(note: note)
+        }
+        .sheet(isPresented: $showsVersions) {
+            VersionHistoryView(note: note) { version in
+                let text = RichTextCodec.decode(version.content, images: NoteStore.images(of: note), baseFont: style.baseFont)
+                editor.replaceAll(with: text)
+            }
+        }
+        .alert("Сохранить как шаблон", isPresented: $showsTemplateName) {
+            TextField("Название шаблона", text: $templateName)
+            Button("Сохранить") {
+                editor.flush()
+                let name = templateName.trimmingCharacters(in: .whitespacesAndNewlines)
+                NoteStore.makeTemplate(from: note, name: name.isEmpty ? note.displayTitle : name, in: context)
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Шаблон сохранит текст и оформление без изображений.")
         }
         .fullScreenCover(isPresented: $showsCamera) {
             CameraPicker { image in editor.insertImage(image) }
@@ -188,12 +234,29 @@ struct NoteEditorView: View {
                     note.isPinned.toggle()
                 }
                 FolderPicker(note: note, folders: folders)
+                Button("Теги", systemImage: "number") {
+                    showsTags = true
+                }
+                Button(note.upcomingReminder == nil ? "Напомнить" : "Напоминание", systemImage: "bell") {
+                    showsReminder = true
+                }
                 Button("Изображения", systemImage: "photo.on.rectangle.angled") {
                     showsGallery = true
                 }
                 Button("Сведения", systemImage: "info.circle") {
                     editor.flush()
                     showsInfo = true
+                }
+            }
+
+            Section {
+                Button("История версий", systemImage: "clock.arrow.circlepath") {
+                    editor.flush()
+                    showsVersions = true
+                }
+                Button("Сохранить как шаблон", systemImage: "doc.badge.plus") {
+                    templateName = note.displayTitle
+                    showsTemplateName = true
                 }
             }
 

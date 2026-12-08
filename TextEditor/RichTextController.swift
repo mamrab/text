@@ -309,6 +309,11 @@ final class RichTextController: ObservableObject {
         return false
     }
 
+    func replaceAll(with text: NSAttributedString) {
+        guard let textView else { return }
+        replace(NSRange(location: 0, length: textView.textStorage.length), with: text, select: NSRange(location: 0, length: 0))
+    }
+
     func insertImage(_ image: UIImage) {
         guard let textView, let data = ImageProcessing.preparedData(from: image) else { return }
         let selection = textView.selectedRange

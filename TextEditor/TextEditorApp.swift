@@ -7,6 +7,15 @@ struct TextEditorApp: App {
         WindowGroup {
             LibraryView()
         }
-        .modelContainer(for: [Note.self, Folder.self, NoteImage.self])
+        .modelContainer(for: [
+            Note.self,
+            Folder.self,
+            NoteImage.self,
+            NoteTag.self,
+            NoteVersion.self,
+            NoteTemplate.self,
+            Reminder.self,
+            EditSession.self,
+        ])
     }
 }

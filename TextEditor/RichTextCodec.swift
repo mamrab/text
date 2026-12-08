@@ -178,10 +178,14 @@ enum RichTextCodec {
                 result.addAttribute(.attachment, value: CheckboxAttachment(isChecked: isChecked), range: single)
             }
         }
+        var missingImages: [NSRange] = []
         result.enumerateAttribute(.imageID, in: full) { value, range, _ in
             guard let string = value as? String else { return }
             result.removeAttribute(.imageID, range: range)
-            guard let id = UUID(uuidString: string), let data = images[id] else { return }
+            guard let id = UUID(uuidString: string), let data = images[id] else {
+                missingImages.append(range)
+                return
+            }
             result.addAttribute(.attachment, value: ImageAttachment(imageID: id, data: data), range: range)
         }
         result.enumerateAttribute(.foregroundColor, in: full) { value, range, _ in
@@ -193,6 +197,9 @@ enum RichTextCodec {
             if value == nil {
                 result.addAttribute(.font, value: baseFont, range: range)
             }
+        }
+        for range in missingImages.reversed() {
+            result.deleteCharacters(in: range)
         }
         return result
     }

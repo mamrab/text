@@ -5,12 +5,14 @@ enum LibraryFilter: Hashable {
     case all
     case pinned
     case folder(Folder)
+    case tag(NoteTag)
 
     var title: String {
         switch self {
         case .all: "Все заметки"
         case .pinned: "Закреплённые"
         case .folder(let folder): folder.name
+        case .tag(let tag): tag.name
         }
     }
 }
@@ -19,6 +21,7 @@ struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Folder.name) private var folders: [Folder]
     @Query private var notes: [Note]
+    @Query(sort: \NoteTag.name) private var tags: [NoteTag]
 
     @State private var filter: LibraryFilter? = .all
     @State private var selectedNote: Note?
@@ -100,6 +103,27 @@ struct LibraryView: View {
                     }
                 }
             }
+
+            if !tags.isEmpty {
+                Section("Теги") {
+                    ForEach(tags) { tag in
+                        NavigationLink(value: LibraryFilter.tag(tag)) {
+                            Label {
+                                Text(tag.name)
+                            } icon: {
+                                Image(systemName: "number")
+                                    .foregroundStyle(tag.color)
+                            }
+                        }
+                        .badge(tag.notes.count)
+                        .swipeActions {
+                            Button("Удалить", systemImage: "trash", role: .destructive) {
+                                delete(tag)
+                            }
+                        }
+                    }
+                }
+            }
         }
         .navigationTitle("Папки")
         .toolbar {
@@ -149,10 +173,17 @@ struct LibraryView: View {
         context.delete(folder)
     }
 
+    private func delete(_ tag: NoteTag) {
+        if filter == .tag(tag) {
+            filter = .all
+        }
+        context.delete(tag)
+    }
+
     private func delete(_ note: Note) {
         if selectedNote == note {
             selectedNote = nil
         }
-        context.delete(note)
+        NoteStore.delete(note, in: context)
     }
 }
