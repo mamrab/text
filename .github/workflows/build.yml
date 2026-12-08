@@ -23,7 +23,22 @@ jobs:
           xcodebuild \
             -project TextEditor.xcodeproj \
             -target TextEditor \
-            -sdk iphonesimulator \
-            -configuration Debug \
+            -sdk iphoneos \
+            -configuration Release \
+            SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/TextEditor.app Payload/
+          zip -qry TextEditor.ipa Payload
+          ls -lh TextEditor.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TextEditor-ipa
+          path: TextEditor.ipa
