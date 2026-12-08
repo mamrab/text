@@ -27,6 +27,7 @@ struct LibraryView: View {
     @State private var selectedNote: Note?
     @State private var compactColumn = NavigationSplitViewColumn.content
     @State private var showsAppearance = false
+    @State private var showsDatabase = false
     @State private var showsNewFolder = false
     @State private var renamingFolder: Folder?
     @State private var folderName = ""
@@ -52,6 +53,12 @@ struct LibraryView: View {
         .sheet(isPresented: $showsAppearance) {
             AppearanceView()
                 .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showsDatabase) {
+            DatabaseView()
+        }
+        .task {
+            DemoData.populateOnFirstLaunch(in: context)
         }
         .onOpenURL { url in
             do {
@@ -127,7 +134,10 @@ struct LibraryView: View {
         }
         .navigationTitle("Папки")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("База данных", systemImage: "cylinder.split.1x2") {
+                    showsDatabase = true
+                }
                 Button("Оформление", systemImage: "textformat.size") {
                     showsAppearance = true
                 }

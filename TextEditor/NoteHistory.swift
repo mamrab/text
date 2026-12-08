@@ -39,11 +39,16 @@ enum NoteHistory {
 
 @MainActor
 enum ReminderScheduler {
-    /// Returns false when notifications are not allowed.
-    static func schedule(_ reminder: Reminder, for note: Note) async -> Bool {
+    /// Returns false when notifications are not allowed. With `askPermission` off it never shows the system prompt.
+    static func schedule(_ reminder: Reminder, for note: Note, askPermission: Bool = true) async -> Bool {
         let center = UNUserNotificationCenter.current()
-        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-        guard granted else { return false }
+        if askPermission {
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            guard granted else { return false }
+        } else {
+            let settings = await center.notificationSettings()
+            guard settings.authorizationStatus == .authorized else { return false }
+        }
 
         let content = UNMutableNotificationContent()
         content.title = note.displayTitle
